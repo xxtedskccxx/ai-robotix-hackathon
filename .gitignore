@@ -1,0 +1,28 @@
+# Competition Data & Local Runs (NEVER commit competition data per Rule 4.c)
+data/
+outputs/
+runs/
+*.zip
+*.rda
+*.RData
+*.rds
+
+# Secrets & Credentials (NEVER commit credentials per Rule 9.d)
+.env
+.env.*
+!.env.example
+
+# Python / Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
