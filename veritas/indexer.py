@@ -18,6 +18,12 @@ import pymupdf
 import rdata
 
 from veritas.schemas import MaterialCategory
+from veritas.stats_forensics import (
+    PaperStatForensics,
+    StatForensicAlert,
+    scan_dataframe_anomalies,
+    scan_pdf_text_statistics,
+)
 
 
 CODE_EXTENSIONS = {".py", ".r", ".rmd", ".sh", ".bash", ".sql", ".m", ".jl", ".ipynb"}
@@ -68,6 +74,8 @@ class IndexedFile:
     numbered_lines: list[str] = field(default_factory=list, repr=False)
     raw_text: str = field(default="", repr=False)
     static_code_notes: list[str] = field(default_factory=list)
+    stat_forensics: Optional[PaperStatForensics] = field(default=None, repr=False)
+    table_anomalies: list[StatForensicAlert] = field(default_factory=list, repr=False)
     parse_error: Optional[str] = None
 
 
@@ -100,6 +108,17 @@ class PaperIndex:
             if info.category == "documentation_or_readme" and info.numbered_lines:
                 parts.append(f"\n--- FILE: `{rel}` (Documentation / Metadata) ---")
                 parts.append("\n".join(info.numbered_lines[:250]))
+
+        # 1.5 Deterministic Biostatistical & Tabular Forensics Pre-Scan
+        for rel, info in sorted(self.files.items()):
+            if info.stat_forensics and info.stat_forensics.stats_checked_count > 0:
+                parts.append("\n" + info.stat_forensics.to_prompt_block())
+            if info.table_anomalies:
+                parts.append(f"\n--- TABULAR INTEGRITY ALERTS FOR `{rel}` ---")
+                for al in info.table_anomalies[:15]:
+                    parts.append(
+                        f"  * [{al.severity} | {al.kind}] {al.location}: {al.recomputed} ({al.detail})"
+                    )
 
         # 2. Corrections & Errata PDFs (critical priority!)
         for rel, info in sorted(self.files.items()):
@@ -279,12 +298,34 @@ HEADING_RE = re.compile(
 )
 
 
+def _excel_col_letter(idx_0based: int) -> str:
+    """Convert 0-based column index to Excel column letters (0->A, 24->Y, 25->Z, 26->AA)."""
+    res = ""
+    n = idx_0based + 1
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        res = chr(65 + rem) + res
+    return res
+
+
 def _index_pdf(
     info: IndexedFile,
     render_figures: bool,
     max_rendered_pages: int,
 ) -> list[tuple[str, int, bytes]]:
     rendered: list[tuple[str, int, bytes]] = []
+    # Verify %PDF- magic header first (catches HTML paywall / verification pages saved as .pdf)
+    try:
+        with info.abs_path.open("rb") as fh:
+            head_bytes = fh.read(1024)
+        if b"%PDF-" not in head_bytes:
+            snippet = head_bytes[:160].decode("utf-8", errors="replace").strip().replace("\n", " ")
+            info.parse_error = f"Not a valid PDF binary (missing %PDF- header; starts with: {snippet[:90]})"
+            return rendered
+    except Exception as exc:
+        info.parse_error = f"Unreadable PDF file: {exc}"
+        return rendered
+
     doc = pymupdf.open(info.abs_path)
     info.num_pages = len(doc)
     candidate_visual_pages: list[tuple[int, int]] = []  # (score, 0-based page idx)
@@ -337,6 +378,10 @@ def _index_pdf(
                 pass
 
     doc.close()
+    if info.pages:
+        info.stat_forensics = scan_pdf_text_statistics(
+            info.rel_path, [(p.page_number, p.text) for p in info.pages]
+        )
     return rendered
 
 
@@ -438,10 +483,10 @@ def _summarize_dataframe(
     if banner_notes:
         lines.append(f"- Title/Notes above header: {' | '.join(banner_notes[:3])}")
 
-    col_preview = ", ".join(f"`{c}`" for c in cols[:35])
+    col_preview = ", ".join(f"`[{_excel_col_letter(i)}] {c}`" for i, c in enumerate(cols[:35]))
     if len(cols) > 35:
         col_preview += f", ... (+{len(cols) - 35} more columns)"
-    lines.append(f"- Columns: {col_preview}")
+    lines.append(f"- Columns (with Excel letters): {col_preview}")
 
     # Key summary stats for numeric & low-cardinality categorical columns
     stat_bullets: list[str] = []
@@ -535,6 +580,7 @@ def _index_tabular_or_rdata(info: IndexedFile) -> None:
                 raw_df = pd.read_csv(info.abs_path, sep=None, engine="python", header=None, encoding="latin-1")
             clean_df, h_row, d_start = _detect_smart_header(raw_df)
             info.sheets.append(_summarize_dataframe(clean_df, info.rel_path, "csv", h_row, d_start))
+            info.table_anomalies.extend(scan_dataframe_anomalies(clean_df, info.rel_path, "csv", d_start))
 
         elif ext in {".xlsx", ".xls", ".ods"}:
             xl = pd.ExcelFile(info.abs_path, engine="calamine")
@@ -544,12 +590,15 @@ def _index_tabular_or_rdata(info: IndexedFile) -> None:
                     continue
                 banner: list[str] = []
                 if raw_df.shape[0] > 1:
-                    r0 = [str(v).strip() for v in raw_df.iloc[0] if pd.notna(v) and str(v).strip()]
+                    r0 = [str(v).strip() for v in raw_df.iloc[0] if pd.notna(v) and str(val := v).strip()]
                     if len(r0) == 1:
                         banner.append(r0[0])
                 clean_df, h_row, d_start = _detect_smart_header(raw_df)
                 info.sheets.append(
                     _summarize_dataframe(clean_df, info.rel_path, str(sheet_name), h_row, d_start, banner)
+                )
+                info.table_anomalies.extend(
+                    scan_dataframe_anomalies(clean_df, info.rel_path, str(sheet_name), d_start)
                 )
 
         elif ext in RDATA_EXTENSIONS:

@@ -66,11 +66,11 @@ def run_collection_pipeline(
 
         console.print(
             Panel.fit(
-                f"[bold green]VERITAS v{__version__}[/bold green] — Scientific Paper Reproduction & Evidence Auditor\n"
+                f"[bold]paper-audit (veritas v{__version__})[/bold]\n"
                 f"Collection: [bold]{collection_root.name}[/bold] ({len(paper_dirs)} papers) | "
-                f"Models: extractor=[cyan]{config.extractor_model}[/cyan], adjudicator=[magenta]{config.adjudicator_model}[/magenta] | "
-                f"External Web Retrieval: [bold red]DISABLED (Closed-World Mode)[/bold red]",
-                border_style="green",
+                f"Extractor: [cyan]{config.extractor_model}[/cyan] | Adjudicator: [cyan]{config.adjudicator_model}[/cyan] | "
+                f"External Retrieval: [bold]disabled[/bold]",
+                border_style="blue",
             )
         )
 

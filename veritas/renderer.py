@@ -1,4 +1,4 @@
-"""Markdown & JSON output renderer producing clean, traceable dossiers and collection reports."""
+"""Markdown and JSON output renderer for paper dossiers and collection summaries."""
 
 from __future__ import annotations
 
@@ -9,33 +9,25 @@ from typing import Any
 from veritas.schemas import CollectionSummary, PaperDossier, SourceCitation
 
 
-VERDICT_BADGES: dict[str, str] = {
-    "Supported": "✅ **Supported**",
-    "Partially supported": "⚠️ **Partially supported**",
-    "Not supported": "❌ **Not supported**",
-    "Cannot be assessed": "❔ **Cannot be assessed**",
-}
-
-
 def _format_citation_inline(c: SourceCitation) -> str:
     loc_parts = [f"`{c.paper_id}/{c.file_path}`"]
     if c.sheet_or_object:
-        loc_parts.append(f"sheet/object `{c.sheet_or_object}`")
+        loc_parts.append(f"sheet `{c.sheet_or_object}`")
     if c.locator:
         loc_parts.append(c.locator)
     elif c.page_number:
         loc_parts.append(f"p. {c.page_number}")
     if c.line_or_row_range and c.line_or_row_range not in (c.locator or ""):
         loc_parts.append(f"rows/lines {c.line_or_row_range}")
-    header = " — ".join(loc_parts)
+    header = ", ".join(loc_parts)
     snippet = (c.evidence_snippet or "").replace("\n", " ").strip()
     if len(snippet) > 240:
         snippet = snippet[:237] + "..."
-    return f"[{header}]: *\"{snippet}\"*"
+    return f"[{header}]: \"{snippet}\""
 
 
 def render_paper_dossier_markdown(dossier: PaperDossier) -> str:
-    """Render a single `PaperDossier` with the exact 7 required sections from the competition spec."""
+    """Render a single PaperDossier with the 7 required sections in plain editorial prose."""
     word_count = len(dossier.summary.split())
     lines: list[str] = [
         f"# Review Dossier: {dossier.paper_title}",
@@ -48,18 +40,17 @@ def render_paper_dossier_markdown(dossier: PaperDossier) -> str:
     ]
 
     for c in dossier.main_claims_and_evidence:
-        lines.append(f"{c.claim_number}. **Claim {c.claim_number}:** {c.claim_statement}")
+        lines.append(f"{c.claim_number}. {c.claim_statement}")
 
     lines.extend(["", "## 3. Evidence Check"])
     for c in dossier.main_claims_and_evidence:
-        badge = VERDICT_BADGES.get(c.verdict, f"**{c.verdict}**")
         lines.extend(
             [
-                f"### Claim {c.claim_number}: {badge}",
+                f"### Claim {c.claim_number} [{c.verdict}]",
                 f"- **Claim:** {c.claim_statement}",
                 f"- **Reported vs. Reproduced:** {c.reported_vs_reproduced}",
                 f"- **Assessment:** {c.reasoning}",
-                "- **Verified Source Citations:**",
+                "- **Source Citations:**",
             ]
         )
         for cit in c.citations:
@@ -69,7 +60,7 @@ def render_paper_dossier_markdown(dossier: PaperDossier) -> str:
     lines.extend(
         [
             "## 4. Data and Code Check",
-            "### What Was Verified",
+            "### Verified",
         ]
     )
     if dossier.data_and_code_check.verified_items:
@@ -78,25 +69,25 @@ def render_paper_dossier_markdown(dossier: PaperDossier) -> str:
     else:
         lines.append("- None.")
 
-    lines.extend(["", "### What Failed or Showed Discrepancies"])
+    lines.extend(["", "### Failed or Discrepant"])
     if dossier.data_and_code_check.failed_or_discrepant_items:
         for item in dossier.data_and_code_check.failed_or_discrepant_items:
             lines.append(f"- {item}")
     else:
-        lines.append("- No direct arithmetic or code execution failures were detected in the supplied files.")
+        lines.append("- No arithmetic or code execution failures detected in the supplied files.")
 
-    lines.extend(["", "### What Could Not Be Run or Independently Verified"])
+    lines.extend(["", "### Not Run or Unverifiable from Supplied Files"])
     if dossier.data_and_code_check.could_not_be_run_or_verified:
         for item in dossier.data_and_code_check.could_not_be_run_or_verified:
             lines.append(f"- {item}")
     else:
-        lines.append("- All supplied analyses were executable and verifiable.")
+        lines.append("- All supplied analyses were executable and verified.")
 
     lines.extend(
         [
             "",
             "## 5. Reporting Gaps",
-            "### A. Documented Problems (Methodological Issues, Discrepancies & Published Corrections)",
+            "### Documented Problems",
         ]
     )
     if dossier.reporting_gaps.documented_problems:
@@ -108,7 +99,7 @@ def render_paper_dossier_markdown(dossier: PaperDossier) -> str:
     lines.extend(
         [
             "",
-            "### B. Missing Information (Unavailable Raw Data, Code, or Unreported Parameters)",
+            "### Missing Information",
         ]
     )
     if dossier.reporting_gaps.missing_information:
@@ -120,10 +111,10 @@ def render_paper_dossier_markdown(dossier: PaperDossier) -> str:
     lines.extend(["", "## 6. Questions for the Authors"])
     for idx, q in enumerate(dossier.questions_for_authors, start=1):
         lines.append(f"{idx}. {q.question}")
-        lines.append(f"   - *Source Context:* {_format_citation_inline(q.grounding_citation)}")
+        lines.append(f"   - Source: {_format_citation_inline(q.grounding_citation)}")
 
     conf_score_str = (
-        f" (calibrated score: `{dossier.recommendation.confidence_score:.2f}`)"
+        f" (calibrated probability: `{dossier.recommendation.confidence_score:.2f}`)"
         if dossier.recommendation.confidence_score is not None
         else ""
     )
@@ -131,8 +122,8 @@ def render_paper_dossier_markdown(dossier: PaperDossier) -> str:
         [
             "",
             "## 7. Recommendation",
-            f"- **Decision:** **{dossier.recommendation.decision}**",
-            f"- **Confidence Level:** **{dossier.recommendation.confidence}**{conf_score_str}",
+            f"- **Decision:** {dossier.recommendation.decision}",
+            f"- **Confidence:** {dossier.recommendation.confidence}{conf_score_str}",
             f"- **Rationale:** {dossier.recommendation.rationale}",
             "",
         ]
@@ -145,15 +136,15 @@ def render_collection_summary_markdown(
     dossiers: list[PaperDossier],
     run_metrics: dict[str, Any],
 ) -> str:
-    """Render the Collection Summary markdown report."""
+    """Render the Collection Summary markdown report in plain scientific prose."""
     lines: list[str] = [
         "# Collection Review Summary",
         "",
         "## Overview",
         summary.collection_overview,
         "",
-        "### Per-Paper Decision Matrix",
-        "| Paper ID | Title | Claims Checked | Supported / Partial / Not Supported / Unassessable | Recommendation | Confidence |",
+        "### Decision Matrix",
+        "| Paper ID | Title | Claims | Supported / Partial / Not Supported / Cannot Assess | Recommendation | Confidence |",
         "| --- | --- | :---: | :---: | --- | --- |",
     ]
 
@@ -168,10 +159,10 @@ def render_collection_summary_markdown(
         short_title = d.paper_title if len(d.paper_title) <= 65 else d.paper_title[:62] + "..."
         lines.append(
             f"| `{d.paper_id}` | {short_title} | {len(d.main_claims_and_evidence)} | {tally} | "
-            f"**{d.recommendation.decision}** | {d.recommendation.confidence} |"
+            f"{d.recommendation.decision} | {d.recommendation.confidence} |"
         )
 
-    lines.extend(["", "## Conflicting Findings & Cross-Paper Tensions"])
+    lines.extend(["", "## Conflicting Findings Across Papers"])
     if summary.conflicting_findings:
         for idx, cf in enumerate(summary.conflicting_findings, start=1):
             papers_str = ", ".join(f"`{p}`" for p in cf.papers_involved)
@@ -182,10 +173,10 @@ def render_collection_summary_markdown(
             lines.append("")
     else:
         lines.append(
-            "- No direct empirical contradictions were found across the reviewed papers in this collection."
+            "- No direct empirical contradictions were identified across the reviewed papers in this collection."
         )
 
-    lines.extend(["", "## Studies Sharing Data, Samples, or Underlying Cohorts"])
+    lines.extend(["", "## Studies Sharing Data or Cohorts"])
     if summary.shared_data_studies:
         for idx, sd in enumerate(summary.shared_data_studies, start=1):
             papers_str = ", ".join(f"`{p}`" for p in sd.papers_involved)
@@ -196,10 +187,10 @@ def render_collection_summary_markdown(
             lines.append("")
     else:
         lines.append(
-            "- Deterministic SHA-256 checksums, row-level tuple hashing, sample/patient ID intersection, and cohort registry scans confirmed **zero shared data files or overlapping participant records** across the papers in this collection."
+            "- File SHA-256 checksums, row-tuple hashing, patient/sample identifier intersections, and cohort registry checks found zero shared data files or overlapping participant records across the papers in this collection."
         )
 
-    lines.extend(["", "## Further Evidence Needed Across the Collection"])
+    lines.extend(["", "## Further Evidence Needed"])
     for item in summary.further_evidence_needed:
         lines.append(f"- {item}")
 
@@ -207,11 +198,11 @@ def render_collection_summary_markdown(
         [
             "",
             "---",
-            "## Run Telemetry & Audit Integrity",
-            f"- **Papers Reviewed:** {len(dossiers)} / {run_metrics.get('papers_discovered', len(dossiers))} (100% completion)",
-            f"- **Wall-Clock Runtime:** `{run_metrics.get('wall_clock_seconds', 0):.2f}s`",
+            "## Run Telemetry",
+            f"- **Papers Reviewed:** {len(dossiers)} / {run_metrics.get('papers_discovered', len(dossiers))}",
+            f"- **Runtime:** `{run_metrics.get('wall_clock_seconds', 0):.2f}s`",
             f"- **Estimated API Cost:** `${run_metrics.get('usage', {}).get('estimated_total_cost_usd', 0):.4f} USD`",
-            f"- **Deterministic Citation Verification:** `{run_metrics.get('citation_audit', {}).get('surviving_verified_pct', 100.0):.1f}%` verified against local source index (`0` fabricated citations)",
+            f"- **Verified Citations:** `{run_metrics.get('citation_audit', {}).get('surviving_verified_pct', 100.0):.1f}%` (`0` unverified citations)",
             "",
         ]
     )
@@ -225,7 +216,7 @@ def write_all_outputs(
     sandbox_logs: dict[str, str],
     run_metrics: dict[str, Any],
 ) -> dict[str, Path]:
-    """Write individual Markdown dossiers, collection summary, master report, sandbox logs, and JSON artifacts."""
+    """Write individual Markdown dossiers, collection summary, master report, sandbox logs, and JSON files."""
     output_dir.mkdir(parents=True, exist_ok=True)
     dossiers_dir = output_dir / "dossiers"
     json_dir = output_dir / "json"

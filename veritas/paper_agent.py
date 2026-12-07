@@ -23,15 +23,23 @@ from veritas.schemas import (
 )
 
 
-EXTRACTOR_SYSTEM_PROMPT = """You are a Senior Forensic Scientific Reviewer & Biostatistician.
-Your task is to inspect a scientific paper folder (main PDF, visual page renders of figures/tables, supplementary files, errata/corrections, data schemas, and author code) using ONLY the supplied files in closed-world mode.
+PLAIN_SCIENTIFIC_STYLE_RULES = """
+WRITING STYLE (MANDATORY):
+- Write like a working biostatistician leaving direct referee notes for an editor.
+- Never use em-dashes or en-dashes as punctuation in prose. Use commas, colons, parentheses, or periods.
+- Never praise or flatter the paper. Do NOT use words like: landmark, seminal, foundational, state-of-the-art, robust, comprehensive, rigorous, transparent, notably, importantly, crucially, furthermore, overall, delve, underscore, showcase, pivotal.
+- Lead with concrete numbers, variable names, sample sizes, test statistics, and file/cell coordinates. State each fact once without filler."""
+
+
+EXTRACTOR_SYSTEM_PROMPT = """You are a Statistical Reviewer and Computational Biologist.
+Inspect the supplied scientific paper folder (main PDF, visual page renders of figures/tables, supplementary files, errata/corrections, data schemas, deterministic statcheck alerts, and author code) using ONLY the supplied files.
 
 Extract:
-1. Accurate `paper_title` and a concise `draft_summary_150w` (<= 140 words) stating what the paper claims.
-2. 5 to 7 numbered core scientific/quantitative `claims` covering the study's central findings, statistical models, and experimental/clinical conclusions.
+1. Accurate `paper_title` and a concise `draft_summary_150w` (<= 135 words) stating what the paper claims in plain, neutral prose.
+2. 4 to 6 numbered core scientific/quantitative `claims` covering the paper's central findings, statistical models, and experimental/clinical conclusions.
 3. Exact `reported_metrics` (sample sizes, percentages, means/medians, CIs, ORs/HRs, p-values, sensitivities/specificities) and exact `primary_locations` (PDF 1-based page numbers, section names, Table/Figure labels).
-4. `correction_or_supplement_alerts`: Carefully compare `correction.pdf` / `author_correction.pdf` / `reporting_summary.pdf` / `README.md` against `paper.pdf` and the data tables (for example: reversed column labels, corrected p-values, incorrect figure y-axis curves, or whether `paper.pdf` already incorporates the erratum).
-5. Concrete `priority_sandbox_checks`: step-by-step calculations to run in Python on the supplied `data/` and `code/` files to test whether reported numbers can be independently reproduced or internally verified."""
+4. `correction_or_supplement_alerts`: Compare `correction.pdf` / `author_correction.pdf` / `reporting_summary.pdf` / `README.md` against `paper.pdf` and the data tables (check whether spreadsheet columns or PDF tables reflect the pre-erratum or post-erratum state).
+5. Concrete `priority_sandbox_checks`: step-by-step calculations to run in Python on the supplied `data/` and `code/` files, including checking subgroup sample-size differences (e.g., main text N vs figure N), class-label mappings across tables (e.g., merged anatomical classes), exact unique gene/DEG intersections across sheets, and test-statistic recalculations.""" + PLAIN_SCIENTIFIC_STYLE_RULES
 
 
 SANDBOX_SYSTEM_PROMPT = """You are an Autonomous Computational Reproducibility Scientist.
@@ -74,7 +82,7 @@ STRICT RUBRIC & INTEGRITY RULES:
 4. REPORTING GAPS SEPARATION:
    - Keep `documented_problems` (published errata/corrections, non-independent statistical tests, mixed denominators, code bugs, text-vs-table/figure mismatches) STRICTLY SEPARATE from `missing_information` (controlled-access dbGaP/Synapse patient files, missing Kaplan-Meier event/censoring times, external GitHub scripts or PMC supplements not bundled in the folder).
 5. CLOSED-WORLD COMPLIANCE:
-   - Base every finding strictly on the supplied collection."""
+   - Base every finding strictly on the supplied collection.""" + PLAIN_SCIENTIFIC_STYLE_RULES
 
 
 SANDBOX_TOOLS: list[dict[str, Any]] = [

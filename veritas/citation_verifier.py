@@ -20,6 +20,7 @@ class CitationAuditStats:
     verified_exact: int = 0
     repaired_automatically: int = 0
     dropped_unverified: int = 0
+    circular_verdicts_capped: int = 0
 
 
 def _tokenize(text: str) -> list[str]:
@@ -217,15 +218,27 @@ def enforce_word_limit(text: str, max_words: int = 150) -> str:
     return " ".join(words[: max_words - 1]).rstrip(",;:") + "."
 
 
+def _strip_dashes(text: str) -> str:
+    """Replace em-dashes and spaced en-dashes in prose with clean punctuation."""
+    if not text:
+        return text
+    out = text.replace(" — ", ": ").replace("—", ", ").replace(" – ", " to ")
+    return out
+
+
 def verify_and_repair_dossier(
     dossier: PaperDossier,
     index: PaperIndex,
     sandbox: Optional[ReproductionSandbox] = None,
 ) -> tuple[PaperDossier, CitationAuditStats]:
-    """Deterministically verify all citations in a `PaperDossier` and enforce all structural invariants."""
+    """Deterministically verify all citations, enforce anti-circularity provenance caps, and clean prose."""
     stats = CitationAuditStats()
     dossier.paper_id = index.paper_id
-    dossier.summary = enforce_word_limit(dossier.summary, max_words=150)
+    dossier.summary = enforce_word_limit(_strip_dashes(dossier.summary), max_words=150)
+
+    has_any_primary_data_or_code = any(
+        f.category in {"raw_or_processed_data", "author_code"} for f in index.files.values()
+    )
 
     fallback_file = index.main_pdf_rel_path or next(iter(index.files.keys()))
     fallback_citation = SourceCitation(
@@ -240,6 +253,10 @@ def verify_and_repair_dossier(
 
     for idx, claim in enumerate(dossier.main_claims_and_evidence, start=1):
         claim.claim_number = idx
+        claim.claim_statement = _strip_dashes(claim.claim_statement)
+        claim.reported_vs_reproduced = _strip_dashes(claim.reported_vs_reproduced)
+        claim.reasoning = _strip_dashes(claim.reasoning)
+
         valid_cits: list[SourceCitation] = []
         for c in claim.citations:
             vc = verify_single_citation(c, index, sandbox, stats)
@@ -249,8 +266,58 @@ def verify_and_repair_dossier(
             valid_cits.append(fallback_citation.model_copy(deep=True))
         claim.citations = valid_cits
 
+        # Deterministic Anti-Circularity Provenance Cap:
+        # If a claim is marked "Supported", check whether its tabular citations come strictly from
+        # `published_summary_extract` files (transcriptions of published tables) with zero primary data/code citations,
+        # OR whether the entire folder has zero primary data/code and the claim asserts statistical regression/model metrics.
+        cited_categories = {
+            index.files[c.file_path].category
+            for c in valid_cits
+            if c.file_path in index.files
+        }
+        has_primary_cit = bool(cited_categories & {"raw_or_processed_data", "author_code"})
+        has_extract_cit = "published_summary_extract" in cited_categories
+        mentions_stat_model = bool(
+            re.search(
+                r"\b(odds\s+ratio|hazard\s+ratio|c[\s\-]statistic|p\s*[=<>]\s*0\.\d+|z\s*=\s*\d|regression|incidence|survival)\b",
+                f"{claim.claim_statement} {claim.reported_vs_reproduced}",
+                re.IGNORECASE,
+            )
+        )
+
+        if claim.verdict == "Supported" and not has_primary_cit:
+            if has_extract_cit or (not has_any_primary_data_or_code and mentions_stat_model):
+                claim.verdict = "Partially supported"
+                stats.circular_verdicts_capped += 1
+                note = (
+                    " (Provenance cap: summary figures match published table extracts, "
+                    "but individual-level primary data are not included in the folder for independent recomputation.)"
+                )
+                if "Provenance cap:" not in claim.reasoning:
+                    claim.reasoning = claim.reasoning.rstrip() + note
+
+    dossier.data_and_code_check.verified_items = [_strip_dashes(x) for x in dossier.data_and_code_check.verified_items]
+    dossier.data_and_code_check.failed_or_discrepant_items = [
+        _strip_dashes(x) for x in dossier.data_and_code_check.failed_or_discrepant_items
+    ]
+    dossier.data_and_code_check.could_not_be_run_or_verified = [
+        _strip_dashes(x) for x in dossier.data_and_code_check.could_not_be_run_or_verified
+    ]
+    dossier.reporting_gaps.documented_problems = [_strip_dashes(x) for x in dossier.reporting_gaps.documented_problems]
+    dossier.reporting_gaps.missing_information = [_strip_dashes(x) for x in dossier.reporting_gaps.missing_information]
+    dossier.recommendation.rationale = _strip_dashes(dossier.recommendation.rationale)
+
+    # Ensure editorial recommendation is not "Accept" if every claim is only Partially supported / Not supported / Cannot be assessed
+    verdict_set = {c.verdict for c in dossier.main_claims_and_evidence}
+    if dossier.recommendation.decision == "Accept":
+        if "Not supported" in verdict_set:
+            dossier.recommendation.decision = "Major revision"
+        elif verdict_set <= {"Partially supported", "Cannot be assessed"}:
+            dossier.recommendation.decision = "Minor revision"
+
     verified_questions = []
     for q in dossier.questions_for_authors:
+        q.question = _strip_dashes(q.question)
         vc = verify_single_citation(q.grounding_citation, index, sandbox, stats)
         q.grounding_citation = vc if vc is not None else fallback_citation.model_copy(deep=True)
         verified_questions.append(q)
@@ -286,9 +353,14 @@ def verify_collection_summary_citations(
                     out.append(vc)
         return out
 
+    summary.collection_overview = _strip_dashes(summary.collection_overview)
+    summary.further_evidence_needed = [_strip_dashes(x) for x in summary.further_evidence_needed]
     for cf in summary.conflicting_findings:
+        cf.topic_or_target = _strip_dashes(cf.topic_or_target)
+        cf.nature_of_conflict = _strip_dashes(cf.nature_of_conflict)
         cf.citations = _check_list(cf.citations, cf.papers_involved)
     for sd in summary.shared_data_studies:
+        sd.description = _strip_dashes(sd.description)
         sd.citations = _check_list(sd.citations, sd.papers_involved)
 
     return summary, stats

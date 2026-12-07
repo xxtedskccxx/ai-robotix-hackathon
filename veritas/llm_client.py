@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -166,7 +167,10 @@ class GeminiClient:
                 return
             time.sleep(min(rem, 5.0))
 
-    def _register_transient_429(self, wait_seconds: float) -> None:
+    def _register_transient_429(self, wait_seconds: float, err_str: str = "") -> None:
+        m = re.search(r"retry\s+in\s+(\d+(?:\.\d+)?)s", err_str, re.IGNORECASE)
+        if m:
+            wait_seconds = max(wait_seconds, float(m.group(1)) + 5.0)
         with self._model_lock:
             target = time.monotonic() + wait_seconds
             if target > self._cooldown_until:
@@ -284,8 +288,8 @@ class GeminiClient:
                         break
                     if attempt < max_retries:
                         if "429" in err_str or "rate" in err_str.lower():
-                            wait_s = min(65.0, 18.0 * attempt)
-                            self._register_transient_429(wait_s)
+                            wait_s = min(70.0, 22.0 * attempt)
+                            self._register_transient_429(wait_s, err_str)
                         else:
                             time.sleep(min(10.0, 2.5 * attempt))
 
@@ -343,7 +347,7 @@ class GeminiClient:
                             break
                         if attempt < 5:
                             if "429" in err_str or "rate" in err_str.lower():
-                                self._register_transient_429(min(65.0, 18.0 * attempt))
+                                self._register_transient_429(min(70.0, 22.0 * attempt), err_str)
                             else:
                                 time.sleep(3.0 * attempt)
                         else:

@@ -25,7 +25,8 @@ Your task is to produce a rigorous, evidence-grounded `CollectionSummary` coveri
 4. `further_evidence_needed`:
    - Concrete, actionable list of raw datasets (e.g., controlled-access participant genotypes/survival censoring times), independent prospective validations, and reproducible analysis scripts needed across the collection.
 
-CRITICAL RULE: Every `SourceCitation` MUST use an exact `paper_id` and `file_path` from the supplied collection. Never fabricate citations."""
+CRITICAL RULE: Every `SourceCitation` MUST use an exact `paper_id` and `file_path` from the supplied collection. Never fabricate citations.
+WRITING STYLE: Write dry, direct technical referee notes. Never use em-dashes in prose. Never use promotional adjectives (landmark, seminal, foundational, state-of-the-art, robust, comprehensive, rigorous, notably, furthermore, overall). Name exact files, variables, sample sizes, and statistics."""
 
 
 def synthesize_collection_summary(
