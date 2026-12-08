@@ -1,4 +1,4 @@
-# paper-audit (`veritas`)
+﻿# paper-audit (`veritas`)
 
 Closed-world scientific manuscript and data verification pipeline built for the AI Robotix Hackathon. Given a folder (or `.zip` archive) of scientific papers with supplementary tables, spreadsheets, R data binaries, or analysis scripts, the system indexes every local file, runs deterministic statistical and tabular checks, executes Python verification scripts in a network-disabled subprocess sandbox, verifies every source citation against the local index, and writes one structured review dossier per paper plus a cross-collection summary.
 
@@ -58,7 +58,7 @@ Compares all paper folders pairwise using SHA-256 checksums, MD5 row-tuple overl
 
 ### Installation
 ```bash
-git clone <YOUR_GITHUB_REPO_URL>
+git clone https://github.com/xxtedskccxx/ai-robotix-hackathon.git
 cd ai-robotix-hackathon
 
 python -m venv .venv
@@ -94,16 +94,16 @@ You can also run the full pipeline from `run_collection.ipynb`.
 ### Outputs Produced
 ```text
 outputs/run_01/
-├── collection_summary.md           # Cross-paper conflicts, shared data, and missing evidence
-├── full_review_report.md           # Combined collection summary + all individual dossiers
-├── run_metrics.json                # Runtime, token usage, USD cost, and citation audit counts
-├── dossiers/
-│   └── <paper_id>.md               # One 7-section review dossier per paper
-├── json/
-│   ├── <paper_id>.json             # Structured JSON per paper
-│   └── collection_summary.json
-└── sandbox_logs/
-    └── <paper_id>_sandbox.log      # Executed Python scripts and stdout/stderr logs
+â”œâ”€â”€ collection_summary.md           # Cross-paper conflicts, shared data, and missing evidence
+â”œâ”€â”€ full_review_report.md           # Combined collection summary + all individual dossiers
+â”œâ”€â”€ run_metrics.json                # Runtime, token usage, USD cost, and citation audit counts
+â”œâ”€â”€ dossiers/
+â”‚   â””â”€â”€ <paper_id>.md               # One 7-section review dossier per paper
+â”œâ”€â”€ json/
+â”‚   â”œâ”€â”€ <paper_id>.json             # Structured JSON per paper
+â”‚   â””â”€â”€ collection_summary.json
+â””â”€â”€ sandbox_logs/
+    â””â”€â”€ <paper_id>_sandbox.log      # Executed Python scripts and stdout/stderr logs
 ```
 
 ### Run Automated Tests
@@ -147,3 +147,7 @@ During testing on `05_Mathys_2019_Alzheimers_Single_Cell`, after our Free-Tier A
   - End-to-end collection runtime: `~3.5 to 6.2 minutes` on Hydrogen / Flash-Lite (`~1.5 to 2.5 minutes` on Paid-Tier concurrency without Free-Tier per-minute throttling).
   - Total API cost per 5-paper collection: **`$0.10 to $0.16 USD`** on Flash-Lite / Hydrogen cascade (`~$0.45 to $0.85 USD` when adjudicating with Paid-Tier `gemini-4-carbon`).
 - **Dependencies:** Open-source PyPI packages listed in `requirements.txt`: `google-genai` (Apache-2.0), `pymupdf` (AGPL-3.0), `pandas` (BSD-3-Clause), `python-calamine` (MIT), `openpyxl` (MIT), `xlrd` (BSD), `scipy` (BSD-3-Clause), `numpy` (BSD-3-Clause), `statsmodels` (BSD-3-Clause), `rdata` (MIT), `pydantic` (MIT), `python-dotenv` (BSD-3-Clause), `rich` (MIT), `tabulate` (MIT), `pytest` (MIT).
+
+
+## VERITAS Evidence Workbench (Web UI)
+Launch the local split-screen audit viewer with `python app.py` at `http://127.0.0.1:8765`. CLI runs also support incremental resumption via `--resume`.
