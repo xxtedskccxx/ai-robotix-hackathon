@@ -258,25 +258,25 @@ INDEX_HTML = r"""<!DOCTYPE html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>paper-audit: Scientific Evidence &amp; Reproduction Workbench</title>
+  <title>VERITAS: Scientific Evidence &amp; Reproduction Workbench</title>
   <style>
     :root {
-      --bg-canvas: #f3f5f8;
-      --bg-sheet: #ffffff;
-      --bg-subtle: #e9eef4;
-      --bg-code: #f8fafc;
-      --ink-primary: #131c26;
-      --ink-secondary: #4a5968;
-      --ink-muted: #64748b;
-      --border: #d5dce4;
-      --accent: #1e40af;
-      --accent-soft: #dbeafe;
-      --hl-bg: #fef08a;
-      --hl-border: #ca8a04;
-      --sup-bg: #dcfce7; --sup-fg: #166534;
-      --par-bg: #fef3c7; --par-fg: #92400e;
-      --not-bg: #fee2e2; --not-fg: #991b1b;
-      --unk-bg: #e2e8f0; --unk-fg: #334155;
+      --bg-canvas: #0b1120;
+      --bg-sheet: #111827;
+      --bg-subtle: #1e293b;
+      --bg-code: #0f172a;
+      --ink-primary: #f1f5f9;
+      --ink-secondary: #cbd5e1;
+      --ink-muted: #94a3b8;
+      --border: #273549;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+      --hl-bg: rgba(250, 204, 21, 0.22);
+      --hl-border: #eab308;
+      --sup-bg: rgba(34, 197, 94, 0.18); --sup-fg: #4ade80;
+      --par-bg: rgba(245, 158, 11, 0.20); --par-fg: #fbbf24;
+      --not-bg: rgba(239, 68, 68, 0.20); --not-fg: #f87171;
+      --unk-bg: rgba(148, 163, 184, 0.18); --unk-fg: #cbd5e1;
       --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       --font-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
       --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
@@ -516,7 +516,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
       border-radius: 4px;
       padding: 14px 16px;
       margin-bottom: 14px;
-      background: #ffffff;
+      background: var(--bg-sheet);
     }
     .claim-top {
       display: flex;
@@ -664,7 +664,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
       padding: 12px;
     }
     .pdf-frame {
-      background: #ffffff;
+      background: var(--bg-sheet);
       border: 1px solid var(--border);
       box-shadow: 0 2px 6px rgba(0,0,0,0.06);
       max-width: 100%;
@@ -779,12 +779,39 @@ INDEX_HTML = r"""<!DOCTYPE html>
       .workbench { grid-template-columns: 220px 1fr; }
       .inspector-pane { display: none; }
     }
+
+    :root { color-scheme: dark; }
+    .topbar {
+      background: linear-gradient(90deg, #0f172a 0%, #111827 100%);
+      box-shadow: 0 1px 12px rgba(0, 0, 0, 0.45);
+    }
+    .brand-name {
+      color: #38bdf8;
+      letter-spacing: 0.08em;
+      font-size: 16px;
+      text-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+    }
+    select, input, textarea {
+      background-color: var(--bg-subtle) !important;
+      color: var(--ink-primary) !important;
+      border-color: var(--border) !important;
+    }
+    button.primary, .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #0ea5e9) !important;
+      color: #ffffff !important;
+      border: none !important;
+      box-shadow: 0 2px 10px rgba(14, 165, 233, 0.3);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--bg-canvas); }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-name">paper-audit</span>
+      <span class="brand-name">VERITAS</span>
       <span class="brand-sub">Closed-World Scientific Evidence &amp; Reproduction Workbench</span>
     </div>
     <div class="topbar-controls">
@@ -1571,7 +1598,7 @@ def serve_workbench(host: str = "127.0.0.1", port: int = 8765, outputs_dir: Opti
     if outputs_dir is not None:
         WorkbenchRequestHandler.outputs_root = outputs_dir.resolve()
     server = ThreadingHTTPServer((host, port), WorkbenchRequestHandler)
-    print(f"paper-audit Workbench running at http://{host}:{port}")
+    print(f"VERITAS Workbench running at http://{host}:{port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
