@@ -152,6 +152,30 @@ def run_collection_forensics(paper_indices: list[PaperIndex]) -> CollectionForen
                                     )
                                 )
 
+                        # Renamed / Reordered / Subsetted Column Distribution Overlap
+                        if sh_a.column_distribution_hashes and sh_b.column_distribution_hashes:
+                            inv_b = {h: col_b for col_b, h in sh_b.column_distribution_hashes.items()}
+                            matched_pairs = [
+                                (col_a, inv_b[h])
+                                for col_a, h in sh_a.column_distribution_hashes.items()
+                                if h in inv_b
+                            ]
+                            if len(matched_pairs) >= 2:
+                                pair_desc = ", ".join(f"`{ca}`==`{cb}`" for ca, cb in matched_pairs[:4])
+                                report.matches.append(
+                                    CrossPaperMatch(
+                                        paper_a=pa.paper_id,
+                                        paper_b=pb.paper_id,
+                                        match_kind="renamed_column_distribution_overlap",
+                                        evidence_summary=(
+                                            f"{len(matched_pairs)} numeric columns have identical rounded value distributions "
+                                            f"even across potentially renamed/subsetted schemas ({pair_desc})."
+                                        ),
+                                        locator_a=f"{rel_a} [{sh_a.name}]",
+                                        locator_b=f"{rel_b} [{sh_b.name}]",
+                                    )
+                                )
+
         # 2c. Named cohort overlap
         shared_cohorts = set(report.cohorts_by_paper.get(pa.paper_id, [])) & set(
             report.cohorts_by_paper.get(pb.paper_id, [])

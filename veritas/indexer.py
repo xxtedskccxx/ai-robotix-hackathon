@@ -54,6 +54,7 @@ class IndexedTableSheet:
     summary_markdown: str
     row_hashes: set[str] = field(default_factory=set, repr=False)
     sample_identifiers: set[str] = field(default_factory=set, repr=False)
+    column_distribution_hashes: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 @dataclass
@@ -550,6 +551,19 @@ def _summarize_dataframe(
                     if len(v) >= 3 and v.lower() not in {"nan", "none", "na", "control", "normal"}:
                         sample_ids.add(f"{v}")
 
+    # Column-level rounded distribution signatures (catches shared data even when columns are renamed/dropped/reordered!)
+    col_dist_hashes: dict[str, str] = {}
+    if n_rows >= 12:
+        for c in cols[:30]:
+            s_num = pd.to_numeric(df[c], errors="coerce").dropna()
+            if len(s_num) >= 12 and s_num.nunique() >= 6:
+                # Skip trivial sequential index columns (1, 2, 3, ..., N)
+                diffs = np.diff(np.sort(s_num.to_numpy()[:200]))
+                if len(diffs) > 0 and np.all(diffs == 1):
+                    continue
+                rounded_sorted = "|".join(f"{float(x):.2f}" for x in np.sort(s_num.to_numpy()[:1000]))
+                col_dist_hashes[c] = hashlib.md5(rounded_sorted.encode("ascii", errors="ignore")).hexdigest()
+
     return IndexedTableSheet(
         name=sheet_name,
         row_count=n_rows,
@@ -561,6 +575,7 @@ def _summarize_dataframe(
         summary_markdown="\n".join(lines),
         row_hashes=row_hashes,
         sample_identifiers=sample_ids,
+        column_distribution_hashes=col_dist_hashes,
     )
 
 

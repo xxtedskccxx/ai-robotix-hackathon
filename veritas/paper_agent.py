@@ -324,8 +324,9 @@ def review_single_paper(
             sandbox_synthesis = "No tabular data files or executable code scripts were supplied in this paper folder."
 
         # --- STAGE 3: Frontier Adjudication + Deterministic Citation Verification ---
+        compact_ctx = index.build_prompt_dossier_context(max_pdf_chars=85_000)
         adjudicate_prompt = (
-            f"{dossier_ctx}\n\n"
+            f"{compact_ctx}\n\n"
             "=== STAGE 1 EXTRACTED CLAIMS & CORRECTION ALERTS ===\n"
             f"{json.dumps(extracted.model_dump(), indent=2)}\n\n"
             "=== STAGE 2 EXECUTED PYTHON SANDBOX AUDIT LOG ===\n"

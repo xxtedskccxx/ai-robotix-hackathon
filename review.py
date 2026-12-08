@@ -44,6 +44,7 @@ def run_collection_pipeline(
     output_dir: Path,
     config: ReviewConfig,
     api_key: str | None = None,
+    resume: bool = False,
 ) -> dict[str, Any]:
     """Execute the full VERITAS review pipeline over a directory or ZIP archive of papers."""
     t_start = time.perf_counter()
@@ -111,29 +112,53 @@ def run_collection_pipeline(
         sandbox_logs: dict[str, str] = {}
         agg_cit_stats = CitationAuditStats()
 
-        workers = max(1, min(config.max_concurrent_papers, len(indices)))
-        console.print(f"[cyan]Auditing {len(indices)} papers concurrently (workers={workers})...[/cyan]")
+        indices_to_run: list[PaperIndex] = []
+        for ix in indices:
+            existing_json = output_dir / "json" / f"{ix.paper_id}.json"
+            existing_log = output_dir / "sandbox_logs" / f"{ix.paper_id}_sandbox.log"
+            if resume and existing_json.is_file():
+                try:
+                    cached = PaperDossier.model_validate_json(existing_json.read_text(encoding="utf-8"))
+                    if not cached.summary.startswith("Automated deterministic fallback review"):
+                        dossiers_by_id[ix.paper_id] = cached
+                        sandbox_logs[ix.paper_id] = (
+                            existing_log.read_text(encoding="utf-8") if existing_log.is_file() else ""
+                        )
+                        cached_cits = sum(len(c.citations) for c in cached.main_claims_and_evidence) + len(
+                            cached.questions_for_authors
+                        )
+                        agg_cit_stats.total_citations_checked += cached_cits
+                        agg_cit_stats.verified_exact += cached_cits
+                        console.print(f"  [blue]↺[/blue] Reused verified dossier for `{ix.paper_id}`")
+                        continue
+                except Exception:
+                    pass
+            indices_to_run.append(ix)
 
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            fut_map = {
-                pool.submit(review_single_paper, ix, llm, config): ix.paper_id
-                for ix in indices
-            }
-            for fut in as_completed(fut_map):
-                pid = fut_map[fut]
-                dossier, sbx, cstats = fut.result()
-                dossiers_by_id[pid] = dossier
-                sandbox_logs[pid] = sbx.format_audit_log()
-                agg_cit_stats.total_citations_checked += cstats.total_citations_checked
-                agg_cit_stats.verified_exact += cstats.verified_exact
-                agg_cit_stats.repaired_automatically += cstats.repaired_automatically
-                agg_cit_stats.dropped_unverified += cstats.dropped_unverified
-                console.print(
-                    f"  [green]✓[/green] `{pid}` -> [bold]{dossier.recommendation.decision}[/bold] "
-                    f"(confidence: {dossier.recommendation.confidence}, "
-                    f"sandbox checks: {len(sbx.history)}, "
-                    f"verified citations: {cstats.verified_exact + cstats.repaired_automatically})"
-                )
+        if indices_to_run:
+            workers = max(1, min(config.max_concurrent_papers, len(indices_to_run)))
+            console.print(f"[cyan]Auditing {len(indices_to_run)} paper(s) concurrently (workers={workers})...[/cyan]")
+
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                fut_map = {
+                    pool.submit(review_single_paper, ix, llm, config): ix.paper_id
+                    for ix in indices_to_run
+                }
+                for fut in as_completed(fut_map):
+                    pid = fut_map[fut]
+                    dossier, sbx, cstats = fut.result()
+                    dossiers_by_id[pid] = dossier
+                    sandbox_logs[pid] = sbx.format_audit_log()
+                    agg_cit_stats.total_citations_checked += cstats.total_citations_checked
+                    agg_cit_stats.verified_exact += cstats.verified_exact
+                    agg_cit_stats.repaired_automatically += cstats.repaired_automatically
+                    agg_cit_stats.dropped_unverified += cstats.dropped_unverified
+                    console.print(
+                        f"  [green]✓[/green] `{pid}` -> [bold]{dossier.recommendation.decision}[/bold] "
+                        f"(confidence: {dossier.recommendation.confidence}, "
+                        f"sandbox checks: {len(sbx.history)}, "
+                        f"verified citations: {cstats.verified_exact + cstats.repaired_automatically})"
+                    )
 
         ordered_dossiers = [dossiers_by_id[ix.paper_id] for ix in indices]
 
@@ -256,6 +281,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=3,
         help="Maximum iterative Python verification turns per paper (default: 3).",
     )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Reuse already-verified non-fallback dossiers in --output and only re-run missing/fallback papers.",
+    )
     return parser
 
 
@@ -271,7 +301,12 @@ def main(argv: list[str] | None = None) -> int:
     cfg.max_concurrent_papers = max(1, args.max_concurrency)
     cfg.max_sandbox_turns = max(0, args.max_sandbox_turns)
 
-    run_collection_pipeline(input_path=args.input, output_dir=args.output, config=cfg)
+    run_collection_pipeline(
+        input_path=args.input,
+        output_dir=args.output,
+        config=cfg,
+        resume=args.resume,
+    )
     return 0
 
 
